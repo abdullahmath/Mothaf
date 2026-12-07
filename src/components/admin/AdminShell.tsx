@@ -27,6 +27,7 @@ export type AdminShellLabels = {
   pois: string;
   heritageSites: string;
   eras: string;
+  users: string;
   media: string;
   events: string;
   analytics: string;
@@ -69,6 +70,7 @@ export function AdminShell({
     { href: `/${locale}/admin/media`, label: labels.media, show: can('media:read') },
     { href: `/${locale}/admin/events`, label: labels.events, show: can('event:read') },
     { href: `/${locale}/admin/analytics`, label: labels.analytics, show: can('analytics:read') },
+    { href: `/${locale}/admin/users`, label: labels.users, show: can('user:read') },
   ].filter((item) => item.show);
 
   return (
