@@ -13,4 +13,5 @@ export * from './poi';
 export * from './heritage';
 export * from './events';
 export * from './analytics';
+export * from './contributions';
 export * from './relations';

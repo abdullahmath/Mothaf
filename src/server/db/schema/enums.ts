@@ -15,6 +15,9 @@ export const publicationStatusEnum = pgEnum('publication_status', [
 /** Whether a page's historical claims have been checked against its listed sources. */
 export const reviewStatusEnum = pgEnum('review_status', ['needs_review', 'verified']);
 
+/** Moderation state of a visitor contribution; only approved ones are public. */
+export const contributionStatusEnum = pgEnum('contribution_status', ['pending', 'approved', 'rejected']);
+
 /** Administrative roles, ordered from most to least privileged. */
 export const userRoleEnum = pgEnum('user_role', [
   'super_admin',

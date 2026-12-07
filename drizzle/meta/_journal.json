@@ -43,6 +43,13 @@
       "when": 1796657558456,
       "tag": "0005_eras_timeline",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796660810455,
+      "tag": "0006_contributions",
+      "breakpoints": true
     }
   ]
 }

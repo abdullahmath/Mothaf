@@ -5,6 +5,7 @@ import { getTranslator, formatCount, isAppLocale, type AppLocale } from '@/lib/i
 import { getDestinationPage } from '@/server/domain/public/destinations';
 import { isDomainError } from '@/server/domain/errors';
 import { EventCard } from '@/components/content/EventCard';
+import { ContributionForm } from '@/components/content/ContributionForm';
 import { Model3DEmbed } from '@/components/content/Model3DEmbed';
 import { buildSrcSet } from '@/lib/media/srcset';
 import { localeAlternates } from '@/lib/seo/alternates';
@@ -218,6 +219,47 @@ export default async function DestinationPage({ params }: { params: Params }) {
               </ol>
             </section>
           )}
+
+          {/* ---- Visitor contributions --------------------------------------- */}
+          <section id="contribute" aria-labelledby="contribute-title">
+            <header className="mb-6 border-b border-[var(--hairline)] pb-4">
+              <h2 id="contribute-title" className="display text-2xl text-lime">
+                {t('contribute.title')}
+              </h2>
+              <p className="mt-2 max-w-prose text-sm text-lime-dim">{t('contribute.text')}</p>
+            </header>
+            <div className="grid gap-10 md:grid-cols-2">
+              <ContributionForm
+                locale={locale}
+                destination={page.slug}
+                labels={{
+                  name: t('contribute.name'),
+                  namePlaceholder: t('contribute.namePlaceholder'),
+                  topic: t('contribute.topic'),
+                  note: t('contribute.note'),
+                  notePlaceholder: t('contribute.notePlaceholder'),
+                  submit: t('contribute.submit'),
+                  topics: [t('contribute.topicLandmark'), t('contribute.topicOral'), t('contribute.topicSea'), t('contribute.topicCrafts')],
+                }}
+              />
+              <div>
+                <h3 className="eyebrow mb-4">{t('contribute.recent')}</h3>
+                {page.contributions.length === 0 ? (
+                  <p className="text-sm text-lime-dim">{t('contribute.none')}</p>
+                ) : (
+                  <ul className="grid gap-4">
+                    {page.contributions.map((item) => (
+                      <li key={item.id} lang={item.locale} dir="auto" className="rounded-md border border-[var(--hairline)] p-4">
+                        {item.topic && <p className="readout">{item.topic}</p>}
+                        <p className="display mt-1 text-lime">{item.name}</p>
+                        <p className="mt-1 whitespace-pre-line text-sm text-lime-dim">{item.note}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
 
           {/* ---- Tours --------------------------------------------------- */}
           <section>

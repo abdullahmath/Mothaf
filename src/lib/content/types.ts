@@ -112,6 +112,16 @@ export type TimelineEraDTO = {
   sites: { slug: string; title: string }[];
 };
 
+/** An approved visitor contribution. */
+export type ContributionDTO = {
+  id: string;
+  name: string;
+  topic: string | null;
+  note: string;
+  locale: string;
+  createdAt: Date;
+};
+
 export type DestinationPageDTO = {
   id: string;
   slug: string;
@@ -131,6 +141,7 @@ export type DestinationPageDTO = {
   tours: TourCardDTO[];
   heritageSites: HeritageSiteCardDTO[];
   timeline: TimelineEraDTO[];
+  contributions: ContributionDTO[];
   pois: PoiCardDTO[];
   events: EventCardDTO[];
 };

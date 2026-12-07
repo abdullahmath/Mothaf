@@ -33,6 +33,8 @@ export const RATE_LIMITS = {
   /** Uploads are expensive: 20 up front, one every 6 s after that. */
   upload: { capacity: 20, refillPerSecond: 1 / 6 },
   passwordReset: { capacity: 3, refillPerSecond: 1 / 300 },
+  /** Public contribution form: 5 at once, then one every 12 minutes. */
+  contribution: { capacity: 5, refillPerSecond: 1 / 720 },
 } as const satisfies Record<string, RateLimitRule>;
 
 /**

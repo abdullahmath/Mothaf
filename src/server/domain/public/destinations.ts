@@ -33,6 +33,7 @@ import type {
 import type { AppLocale } from '@/lib/i18n/config';
 import { groupByParent, mergeTranslations } from '../i18n/resolve';
 import { notFound } from '../errors';
+import { listApprovedContributions } from './contributions';
 import { CACHE_TAGS, cachedRead } from './cache';
 import { listEventsForDestination } from './events';
 
@@ -331,6 +332,7 @@ async function getDestinationPageUncached(
     tours: tourCards,
     heritageSites: heritageSiteCards,
     timeline,
+    contributions: await listApprovedContributions(destination.id),
     pois: poiCards,
     events,
   };
