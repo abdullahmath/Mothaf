@@ -7,12 +7,14 @@
  *   npm run db:migrate && npm run db:seed
  */
 import { randomBytes } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { closeDb, getDb } from '../index';
 import {
   auditLog,
   destinations,
   destinationTranslations,
+  eras,
+  eraTranslations,
   eventMedia,
   events,
   eventScheduleItems,
@@ -54,6 +56,7 @@ import {
   TOUR,
 } from './jableh';
 import { LANDMARKS } from './landmarks';
+import { ERAS, LANDMARK_ERAS } from './eras';
 
 async function seedLocales() {
   const db = await getDb();
@@ -116,7 +119,7 @@ async function seedAdmin(): Promise<string> {
 /**
  * Runs a one-time content import for a destination and records it in the
  * audit log. `npm start` seeds on every boot; without the record, a landmark
- * an editor deleted would be inserted again at the next restart.
+ * or era an editor deleted would be inserted again at the next restart.
  */
 async function importOnce(destinationId: string, action: string, run: () => Promise<void>) {
   const db = await getDb();
@@ -164,6 +167,45 @@ async function insertLandmarks(destinationId: string) {
   console.log(`· landmarks: ${added} added, ${LANDMARKS.length - added} already present`);
 }
 
+/**
+ * Adds the original timeline's eras once per destination (see importOnce) and
+ * links each original landmark to its era where no era has been chosen yet,
+ * so an editor's own choice is never replaced.
+ */
+async function seedEras(destinationId: string) {
+  await importOnce(destinationId, 'seed.eras_imported', () => insertEras(destinationId));
+}
+
+async function insertEras(destinationId: string) {
+  const db = await getDb();
+  const idBySlug = new Map<string, string>();
+  for (const [index, era] of ERAS.entries()) {
+    const [row] = await db
+      .insert(eras)
+      .values({ destinationId, slug: era.slug, startYear: era.startYear, endYear: era.endYear, position: index })
+      .onConflictDoNothing()
+      .returning();
+    if (row) {
+      await db.insert(eraTranslations).values(era.translations.map((tr) => ({ eraId: row.id, ...tr })));
+      idBySlug.set(era.slug, row.id);
+    }
+  }
+  for (const existing of await db.select().from(eras).where(eq(eras.destinationId, destinationId))) {
+    idBySlug.set(existing.slug, existing.id);
+  }
+  for (const [siteSlug, eraSlug] of Object.entries(LANDMARK_ERAS)) {
+    const eraId = idBySlug.get(eraSlug);
+    if (!eraId) continue;
+    await db
+      .update(heritageSites)
+      .set({ eraId })
+      .where(
+        and(eq(heritageSites.destinationId, destinationId), eq(heritageSites.slug, siteSlug), isNull(heritageSites.eraId)),
+      );
+  }
+  console.log(`· eras ready (${idBySlug.size})`);
+}
+
 async function main() {
   console.log('Seeding…');
   await seedLocales();
@@ -189,6 +231,7 @@ async function main() {
   if (previous && process.env.SEED_RESET_DEMO !== 'true') {
     console.log(`· ${DESTINATION.slug} already exists — leaving it (SEED_RESET_DEMO=true rebuilds it)`);
     await seedLandmarks(previous.id);
+    await seedEras(previous.id);
     return;
   }
 
@@ -545,6 +588,7 @@ async function main() {
   }
 
   await seedLandmarks(destinationId);
+  await seedEras(destinationId);
 
   console.log('');
   console.log(`✓ Seeded "${DESTINATION.slug}"`);

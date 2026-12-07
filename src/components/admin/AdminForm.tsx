@@ -37,7 +37,8 @@ export function AdminForm({
         <p
           role={state.ok ? 'status' : 'alert'}
           className={[
-            'rounded-md border px-3 py-2 text-sm',
+            // Long unbroken text (a reset link) must wrap, not widen the page.
+            'rounded-md border px-3 py-2 text-sm [overflow-wrap:anywhere]',
             state.ok
               ? 'border-verdigris text-verdigris'
               : 'border-[var(--color-danger)] text-[var(--color-danger)]',

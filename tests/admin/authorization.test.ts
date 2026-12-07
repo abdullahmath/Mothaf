@@ -31,6 +31,7 @@ import {
   parseSourceLines,
   updateHeritageSite,
 } from '@/server/domain/admin/heritage';
+import { createEra, deleteEra, getEraForAdmin } from '@/server/domain/admin/eras';
 import { addScheduleItem, createEvent, getEventForAdmin, updateEvent } from '@/server/domain/admin/events';
 import { getAnalyticsSummary } from '@/server/domain/admin/analytics';
 
@@ -1228,3 +1229,57 @@ describe('audit trail', () => {
     expect(entry!.actorId).toBe(user.id);
   });
 });
+
+describe('timeline eras', () => {
+  const era = (destinationId: string, slug: string, years: { startYear?: number; endYear?: number } = {}) =>
+    createEra({ destinationId, slug, position: 0, ...years }, [{ locale: 'en', name: slug }]);
+
+  it('lets an editor create an era but only a publisher delete one', async () => {
+    const destination = await makeDestination(db);
+    const editor = await makeUser(db, 'content_editor');
+    actAs({ id: editor.id, role: 'content_editor' });
+    const id = await era(destination.id, 'roman');
+
+    const error = await deleteEra(id).then(() => null).catch((e) => e);
+    expect(error?.code).toBe('forbidden');
+
+    const admin = await makeUser(db, 'administrator');
+    actAs({ id: admin.id, role: 'administrator' });
+    await deleteEra(id);
+    expect((await getEraForAdmin(id).then(() => null).catch((e) => e))?.code).toBe('not_found');
+  });
+
+  it('refuses an analyst and an end year before the start year', async () => {
+    const destination = await makeDestination(db);
+    const analyst = await makeUser(db, 'analyst');
+    actAs({ id: analyst.id, role: 'analyst' });
+    expect((await era(destination.id, 'refused').then(() => null).catch((e) => e))?.code).toBe('forbidden');
+
+    const admin = await makeUser(db, 'administrator');
+    actAs({ id: admin.id, role: 'administrator' });
+    const error = await era(destination.id, 'backwards', { startYear: 500, endYear: -100 }).then(() => null).catch((e) => e);
+    expect(error?.code).toBe('validation');
+  });
+
+  it('links a site to an era of its own destination only, and unlinks it when the era is deleted', async () => {
+    const admin = await makeUser(db, 'administrator');
+    actAs({ id: admin.id, role: 'administrator' });
+    const home = await makeDestination(db, { slug: 'home-town' });
+    const other = await makeDestination(db, { slug: 'other-town' });
+    const homeEra = await era(home.id, 'byzantine');
+    const otherEra = await era(other.id, 'byzantine');
+    const base = { destinationId: home.id, status: 'draft' as const, galleryMediaIds: [] };
+
+    const wrong = await createHeritageSite({ ...base, slug: 'wrong-era', eraId: otherEra }, [{ locale: 'en', title: 'Wrong' }])
+      .then(() => null)
+      .catch((e) => e);
+    expect(wrong?.code).toBe('validation');
+
+    const id = await createHeritageSite({ ...base, slug: 'church', eraId: homeEra }, [{ locale: 'en', title: 'Church' }]);
+    expect((await getHeritageSiteForAdmin(id)).eraId).toBe(homeEra);
+
+    await deleteEra(homeEra);
+    expect((await getHeritageSiteForAdmin(id)).eraId).toBeNull();
+  });
+});
+

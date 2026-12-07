@@ -41,7 +41,8 @@
     "openInMaps": "Open in Google Maps",
     "startTour": "Start the tour",
     "model3dTitle": "3D model",
-    "model3dCredit": "Interactive 3D scan, courtesy of"
+    "model3dCredit": "Interactive 3D scan, courtesy of",
+    "timelineTitle": "Timeline"
   },
   "tour": {
     "enter": "Enter the tour",
@@ -160,7 +161,10 @@
     "emptyPois": "No points of interest yet.",
     "emptyHeritageSites": "No heritage sites yet.",
     "emptyEvents": "No events yet.",
-    "emptyMedia": "No files yet. Upload a panorama to start building a tour."
+    "emptyMedia": "No files yet. Upload a panorama to start building a tour.",
+    "eras": "Timeline eras",
+    "emptyEras": "No eras yet.",
+    "contributions": "Contributions"
   },
   "analytics": {
     "tourOpens": "Tour opens",
@@ -228,5 +232,24 @@
     "needsReview": "The historical information on this page has not yet been checked by a specialist against cited sources.",
     "noSources": "No sources have been recorded for this entry yet.",
     "sourceLink": "Open source"
+  },
+  "contribute": {
+    "title": "Share a Memory",
+    "text": "Share a story, a photo description or a local fact. Contributions are reviewed before they are published.",
+    "name": "Your name",
+    "namePlaceholder": "e.g. Ahmad from the old souq",
+    "topic": "Topic",
+    "note": "Your note",
+    "notePlaceholder": "Write what you remember…",
+    "submit": "Add to Archive",
+    "topicLandmark": "Landmark",
+    "topicOral": "Oral History",
+    "topicSea": "Sea & Harbour",
+    "topicCrafts": "Crafts",
+    "thanks": "Thank you! Your contribution was received and will appear after review.",
+    "recent": "Published contributions",
+    "none": "No contributions have been published yet. Be the first to share a memory.",
+    "tooMany": "Too many submissions from your connection. Please try again later.",
+    "invalid": "Please write your name and a note (up to 2,000 characters)."
   }
 }

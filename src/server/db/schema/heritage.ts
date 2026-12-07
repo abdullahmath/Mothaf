@@ -14,12 +14,52 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 import { mediaRoleEnum, publicationStatusEnum, reviewStatusEnum } from './enums';
-
-/** A reference backing the site's historical text. Language-neutral, like a bibliography. */
-export type HeritageSource = { citation: string; url?: string };
 import { localeColumn } from './locales';
 import { mediaAssets } from './media';
 import { destinations } from './content';
+
+/** A reference backing the site's historical text. Language-neutral, like a bibliography. */
+export type HeritageSource = { citation: string; url?: string };
+
+/* -------------------------------------------------------------------------- */
+/*  Era — a period on the destination's timeline that sites can belong to.    */
+/* -------------------------------------------------------------------------- */
+
+export const eras = pgTable(
+  'eras',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    destinationId: uuid('destination_id')
+      .notNull()
+      .references(() => destinations.id, { onDelete: 'cascade' }),
+    slug: varchar('slug', { length: 120 }).notNull(),
+    /** Years for ordering and display; negative is BC. End null means "to today". */
+    startYear: integer('start_year'),
+    endYear: integer('end_year'),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('eras_destination_slug_key').on(t.destinationId, t.slug),
+    index('eras_destination_id_idx').on(t.destinationId),
+  ],
+);
+
+export const eraTranslations = pgTable(
+  'era_translations',
+  {
+    eraId: uuid('era_id')
+      .notNull()
+      .references(() => eras.id, { onDelete: 'cascade' }),
+    locale: localeColumn(),
+    name: text('name').notNull(),
+    /** Human dating, e.g. "c. 330 BC – AD 395"; kept as text because it is often approximate. */
+    dateLabel: text('date_label'),
+    description: text('description'),
+  },
+  (t) => [primaryKey({ columns: [t.eraId, t.locale] })],
+);
 
 /* -------------------------------------------------------------------------- */
 /*  Heritage site — a landmark or protected area within a destination.        */
@@ -48,6 +88,8 @@ export const heritageSites = pgTable(
 
     latitude: doublePrecision('latitude'),
     longitude: doublePrecision('longitude'),
+
+    eraId: uuid('era_id').references(() => eras.id, { onDelete: 'set null' }),
 
     reviewStatus: reviewStatusEnum('review_status').notNull().default('needs_review'),
     sources: jsonb('sources').$type<HeritageSource[]>().notNull().default(sql`'[]'::jsonb`),
@@ -107,3 +149,4 @@ export const heritageSiteMedia = pgTable(
 );
 
 export type HeritageSite = typeof heritageSites.$inferSelect;
+export type Era = typeof eras.$inferSelect;

@@ -5,6 +5,8 @@ import { getDb } from '../../db';
 import {
   destinations,
   destinationTranslations,
+  eras,
+  eraTranslations,
   heritageSiteTranslations,
   heritageSites,
   mediaAssets,
@@ -25,11 +27,13 @@ import type {
   DestinationPageDTO,
   HeritageSiteCardDTO,
   PoiCardDTO,
+  TimelineEraDTO,
   TourCardDTO,
 } from '@/lib/content/types';
 import type { AppLocale } from '@/lib/i18n/config';
 import { groupByParent, mergeTranslations } from '../i18n/resolve';
 import { notFound } from '../errors';
+import { listApprovedContributions } from './contributions';
 import { CACHE_TAGS, cachedRead } from './cache';
 import { listEventsForDestination } from './events';
 
@@ -287,6 +291,30 @@ async function getDestinationPageUncached(
     };
   });
 
+  const eraRows = await db
+    .select()
+    .from(eras)
+    .where(eq(eras.destinationId, destination.id))
+    .orderBy(asc(eras.position), asc(eras.startYear));
+  const eraTrBy = groupByParent(
+    eraRows.length
+      ? await db.select().from(eraTranslations).where(inArray(eraTranslations.eraId, eraRows.map((e) => e.id)))
+      : [],
+    'eraId',
+  );
+  const timeline: TimelineEraDTO[] = eraRows.map((era) => {
+    const tr = mergeTranslations(eraTrBy.get(era.id) ?? [], locale, defaultLocale);
+    return {
+      slug: era.slug,
+      name: tr.name ?? era.slug,
+      dateLabel: tr.dateLabel ?? null,
+      description: tr.description ?? null,
+      sites: heritageSiteRows
+        .filter((site) => site.eraId === era.id)
+        .map((site) => ({ slug: site.slug, title: heritageSiteCards.find((c) => c.id === site.id)!.title })),
+    };
+  });
+
   return {
     id: destination.id,
     slug: destination.slug,
@@ -303,6 +331,8 @@ async function getDestinationPageUncached(
     sketchfabModelId: destination.sketchfabModelId,
     tours: tourCards,
     heritageSites: heritageSiteCards,
+    timeline,
+    contributions: await listApprovedContributions(destination.id),
     pois: poiCards,
     events,
   };
