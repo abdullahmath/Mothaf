@@ -5,6 +5,7 @@ import { getTranslator, isAppLocale, type AppLocale } from '@/lib/i18n';
 import { getHeritageSiteForAdmin } from '@/server/domain/admin/heritage';
 import { listDestinationsForAdmin } from '@/server/domain/admin/destinations';
 import { listMedia } from '@/server/domain/admin/media';
+import { listErasForAdmin } from '@/server/domain/admin/eras';
 import { mediaUrl } from '@/server/media/urls';
 import { isDomainError } from '@/server/domain/errors';
 import { AdminPage } from '@/components/admin/AdminPage';
@@ -29,11 +30,16 @@ export default async function HeritageSiteEditPage({
   const t = getTranslator(locale);
 
   const isNew = id === 'new';
-  const [destinations, media, canPublish] = await Promise.all([
+  const [destinations, media, canPublish, eraRows] = await Promise.all([
     listDestinationsForAdmin(),
     listMedia('all', 200),
     can('content:publish'),
+    listErasForAdmin(),
   ]);
+  const eraOptions = eraRows.map((era) => ({
+    value: era.id,
+    label: era.translations.find((tr) => tr.locale === locale)?.name ?? era.translations[0]?.name ?? era.slug,
+  }));
 
   const destinationOptions = destinations.map((destination) => ({
     value: destination.id,
@@ -83,10 +89,12 @@ export default async function HeritageSiteEditPage({
             latitude: null,
             longitude: null,
             galleryMediaIds: [],
+            eraId: null,
             reviewStatus: 'needs_review',
             sources: [],
             translations: {},
           }}
+          eraOptions={eraOptions}
           canReview={canPublish}
         />
       </AdminPage>
@@ -134,10 +142,12 @@ export default async function HeritageSiteEditPage({
           latitude: site.latitude,
           longitude: site.longitude,
           galleryMediaIds: site.galleryMediaIds,
+          eraId: site.eraId,
           reviewStatus: site.reviewStatus,
           sources: site.sources,
           translations: toTranslationValues(site.translations),
         }}
+        eraOptions={eraOptions}
         canReview={canPublish}
       />
 

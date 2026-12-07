@@ -103,6 +103,15 @@ export type HeritageSiteDetailDTO = {
   sources: { citation: string; url?: string }[];
 };
 
+/** One period of a destination's timeline, with the published sites from it. */
+export type TimelineEraDTO = {
+  slug: string;
+  name: string;
+  dateLabel: string | null;
+  description: string | null;
+  sites: { slug: string; title: string }[];
+};
+
 export type DestinationPageDTO = {
   id: string;
   slug: string;
@@ -121,6 +130,7 @@ export type DestinationPageDTO = {
   sketchfabModelId: string | null;
   tours: TourCardDTO[];
   heritageSites: HeritageSiteCardDTO[];
+  timeline: TimelineEraDTO[];
   pois: PoiCardDTO[];
   events: EventCardDTO[];
 };

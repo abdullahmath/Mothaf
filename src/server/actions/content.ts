@@ -56,6 +56,7 @@ import {
   parseSourceLines,
   updateHeritageSite,
 } from '../domain/admin/heritage';
+import { createEra, deleteEra, eraInputSchema, ERA_TRANSLATION_FIELDS, updateEra } from '../domain/admin/eras';
 import {
   addScheduleItem,
   createEvent,
@@ -570,6 +571,7 @@ export async function saveHeritageSiteAction(
       .getAll('galleryMediaIds')
       .filter((value): value is string => typeof value === 'string' && value.length > 0),
     reviewStatus: field(formData, 'reviewStatus'),
+    eraId: nullableField(formData, 'eraId'),
     sources: parseSourceLines(field(formData, 'sources') ?? ''),
   });
   if (!parsed.success) {
@@ -698,4 +700,46 @@ export async function deleteScheduleItemAction(formData: FormData): Promise<void
   if (!id) return;
   await deleteScheduleItem(id);
   revalidateContent(locale);
+}
+
+export async function saveEraAction(_previous: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  await assertSameOrigin();
+
+  const id = field(formData, 'id');
+  const locale = field(formData, 'locale') ?? 'ar';
+
+  const parsed = eraInputSchema.safeParse({
+    destinationId: field(formData, 'destinationId'),
+    slug: field(formData, 'slug'),
+    startYear: nullableField(formData, 'startYear'),
+    endYear: nullableField(formData, 'endYear'),
+    position: field(formData, 'position') ?? 0,
+  });
+  if (!parsed.success) return fail('Please check the highlighted fields.', zodFields(parsed.error));
+
+  const translations = parseTranslationFields(formData, ERA_TRANSLATION_FIELDS, LOCALES);
+
+  try {
+    if (id) {
+      await updateEra(id, parsed.data, translations);
+      revalidateContent(locale);
+      return { ok: true, id, message: 'Saved.' };
+    }
+    const created = await createEra(parsed.data, translations);
+    revalidateContent(locale);
+    redirect(`/${locale}/admin/eras/${created}`);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'digest' in error) throw error;
+    return toResult(error);
+  }
+}
+
+export async function deleteEraAction(formData: FormData): Promise<void> {
+  await assertSameOrigin();
+  const id = field(formData, 'id');
+  const locale = field(formData, 'locale') ?? 'ar';
+  if (!id) return;
+  await deleteEra(id);
+  revalidateContent(locale);
+  redirect(`/${locale}/admin/eras`);
 }

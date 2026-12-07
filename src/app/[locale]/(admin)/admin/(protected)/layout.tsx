@@ -44,6 +44,7 @@ export default async function ProtectedAdminLayout({
         tours: t('admin.tours'),
         pois: t('admin.pois'),
         heritageSites: t('admin.heritageSites'),
+        eras: t('admin.eras'),
         media: t('admin.media'),
         events: t('admin.events'),
         analytics: t('admin.analytics'),

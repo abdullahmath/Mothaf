@@ -19,6 +19,7 @@ import {
   statusSchema,
   type TranslationInput,
 } from './shared';
+import { assertEraInDestination } from './eras';
 
 export const HERITAGE_SITE_TRANSLATION_FIELDS = ['title', 'shortDescription', 'description'] as const;
 
@@ -31,6 +32,7 @@ export const heritageSiteInputSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
   /** Ids from the media library, in display order. */
   galleryMediaIds: z.array(z.string().uuid()).max(50).default([]),
+  eraId: z.string().uuid().nullable().optional(),
   /** Omitted = keep the current value (the field is read-only for editors). */
   reviewStatus: z.enum(['needs_review', 'verified']).optional(),
   sources: z
@@ -155,6 +157,7 @@ export async function createHeritageSite(
   const auth = await requirePermission('content:write');
   const reviewStatus = input.reviewStatus ?? 'needs_review';
   await assertCanSetReview(reviewStatus, 'needs_review');
+  if (input.eraId) await assertEraInDestination(input.eraId, input.destinationId);
   const db = await getDb();
 
   await assertSlugAvailable({
@@ -177,6 +180,7 @@ export async function createHeritageSite(
       longitude: input.longitude ?? null,
       reviewStatus,
       sources: input.sources ?? [],
+      eraId: input.eraId ?? null,
     })
     .returning({ id: heritageSites.id });
 
@@ -215,6 +219,7 @@ export async function updateHeritageSite(
   if (!existing) throw notFound('Heritage site not found');
   const reviewStatus = input.reviewStatus ?? existing.reviewStatus;
   await assertCanSetReview(reviewStatus, existing.reviewStatus);
+  if (input.eraId) await assertEraInDestination(input.eraId, input.destinationId);
 
   await assertSlugAvailable({
     table: heritageSites,
@@ -237,6 +242,7 @@ export async function updateHeritageSite(
       longitude: input.longitude ?? null,
       reviewStatus,
       sources: input.sources ?? existing.sources,
+      eraId: input.eraId === undefined ? existing.eraId : input.eraId,
       updatedAt: new Date(),
     })
     .where(eq(heritageSites.id, id));

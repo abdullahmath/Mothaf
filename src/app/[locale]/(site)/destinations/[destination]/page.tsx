@@ -177,6 +177,48 @@ export default async function DestinationPage({ params }: { params: Params }) {
             </section>
           )}
 
+          {/* ---- Timeline ---------------------------------------------------- */}
+          {page.timeline.length > 0 && (
+            <section id="timeline" aria-labelledby="timeline-title">
+              <header className="mb-8 border-b border-[var(--hairline)] pb-4">
+                <h2 id="timeline-title" className="display text-2xl text-lime">
+                  {t('destination.timelineTitle')}
+                </h2>
+              </header>
+
+              <ol className="grid gap-8 border-s border-[var(--hairline)] ps-6">
+                {page.timeline.map((era) => (
+                  <li key={era.slug} id={`era-${era.slug}`} className="relative">
+                    <span aria-hidden className="absolute -start-[1.95rem] top-2 h-3 w-3 rotate-45 bg-verdigris" />
+                    {era.dateLabel && <p className="readout">{era.dateLabel}</p>}
+                    <h3 className="display mt-1 text-lg text-lime">{era.name}</h3>
+                    {era.description && (
+                      <div className="prose-body mt-2 max-w-prose text-sm text-lime-dim">
+                        {era.description.split('\n\n').map((paragraph, index) => (
+                          <p key={index}>{paragraph}</p>
+                        ))}
+                      </div>
+                    )}
+                    {era.sites.length > 0 && (
+                      <ul className="mt-3 flex flex-wrap gap-2">
+                        {era.sites.map((site) => (
+                          <li key={site.slug}>
+                            <Link
+                              href={`/${locale}/destinations/${page.slug}/heritage/${site.slug}`}
+                              className="inline-block rounded-full border border-[var(--hairline)] px-3 py-1 text-sm text-lime transition-colors hover:text-verdigris-bright"
+                            >
+                              {site.title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
           {/* ---- Tours --------------------------------------------------- */}
           <section>
             <header className="mb-8 flex items-baseline justify-between border-b border-[var(--hairline)] pb-4">

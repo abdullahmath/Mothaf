@@ -15,6 +15,7 @@ export type HeritageSiteFormValues = {
   latitude: number | null;
   longitude: number | null;
   galleryMediaIds: string[];
+  eraId: string | null;
   reviewStatus: string;
   sources: { citation: string; url?: string }[];
   translations: TranslationValues;
@@ -25,12 +26,14 @@ export function HeritageSiteForm({
   values,
   destinationOptions,
   mediaOptions,
+  eraOptions,
   canReview,
 }: {
   locale: AppLocale;
   values: HeritageSiteFormValues;
   destinationOptions: { value: string; label: string }[];
   mediaOptions: { value: string; label: string; thumbUrl?: string }[];
+  eraOptions: { value: string; label: string }[];
   /** Only publishers may sign off facts; for others the status is shown, not submitted. */
   canReview: boolean;
 }) {
@@ -67,6 +70,14 @@ export function HeritageSiteForm({
                     { value: 'archived', label: 'Archived' },
                   ]}
                 />
+              </Field>
+              <Field
+                label="Era (timeline)"
+                name="eraId"
+                hint="Eras of the selected destination; manage them under Eras."
+                error={fieldError('eraId')}
+              >
+                <Select name="eraId" defaultValue={values.eraId} options={[{ value: '', label: '— none —' }, ...eraOptions]} />
               </Field>
             </Fieldset>
 
