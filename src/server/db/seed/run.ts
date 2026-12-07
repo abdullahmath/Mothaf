@@ -7,9 +7,10 @@
  *   npm run db:migrate && npm run db:seed
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { closeDb, getDb } from '../index';
 import {
+  auditLog,
   destinations,
   destinationTranslations,
   eventMedia,
@@ -113,12 +114,31 @@ async function seedAdmin(): Promise<string> {
 }
 
 /**
- * Adds the original site's six landmarks as heritage sites, inserting only
- * slugs that are missing. Runs on every boot (unlike the demo rebuild), so a
- * database seeded before they existed gets them, and an editor's changes or
- * deletions to an existing row are never overwritten.
+ * Runs a one-time content import for a destination and records it in the
+ * audit log. `npm start` seeds on every boot; without the record, a landmark
+ * an editor deleted would be inserted again at the next restart.
+ */
+async function importOnce(destinationId: string, action: string, run: () => Promise<void>) {
+  const db = await getDb();
+  const [done] = await db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(and(eq(auditLog.action, action), eq(auditLog.entityId, destinationId)))
+    .limit(1);
+  if (done) return;
+  await run();
+  await db.insert(auditLog).values({ action, entityType: 'destination', entityId: destinationId });
+}
+
+/**
+ * Adds the original site's six landmarks as heritage sites, once per
+ * destination (see importOnce). Slugs that already exist are left untouched.
  */
 async function seedLandmarks(destinationId: string) {
+  await importOnce(destinationId, 'seed.landmarks_imported', () => insertLandmarks(destinationId));
+}
+
+async function insertLandmarks(destinationId: string) {
   const db = await getDb();
   let added = 0;
   for (const [index, site] of LANDMARKS.entries()) {
