@@ -99,6 +99,8 @@ export type HeritageSiteDetailDTO = {
   gallery: MediaDTO[];
   latitude: number | null;
   longitude: number | null;
+  reviewStatus: 'needs_review' | 'verified';
+  sources: { citation: string; url?: string }[];
 };
 
 export type DestinationPageDTO = {

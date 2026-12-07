@@ -128,6 +128,34 @@ export default async function HeritageSitePage({ params }: { params: Params }) {
             </section>
           )}
 
+          <section aria-labelledby="sources-title">
+            <h2 id="sources-title" className="eyebrow mb-4">{t('heritage.sourcesTitle')}</h2>
+            {site.reviewStatus !== 'verified' && (
+              <p role="note" className="mb-4 rounded-md border border-[var(--hairline)] p-4 text-sm text-lime-dim">
+                {t('heritage.needsReview')}
+              </p>
+            )}
+            {site.sources.length > 0 ? (
+              <ol className="prose-body grid list-decimal gap-2 ps-5" dir="auto">
+                {site.sources.map((source, index) => (
+                  <li key={index}>
+                    {source.citation}
+                    {source.url && (
+                      <>
+                        {' '}
+                        <a href={source.url} rel="noopener nofollow" target="_blank" className="underline">
+                          {t('heritage.sourceLink')}
+                        </a>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="text-sm text-lime-dim">{t('heritage.noSources')}</p>
+            )}
+          </section>
+
           {site.gallery.length > 0 && (
             <section>
               <h2 className="eyebrow mb-5">{t('media.gallery')}</h2>

@@ -52,6 +52,7 @@ import {
   SCENE_LINKS,
   TOUR,
 } from './jableh';
+import { LANDMARKS } from './landmarks';
 
 async function seedLocales() {
   const db = await getDb();
@@ -111,6 +112,38 @@ async function seedAdmin(): Promise<string> {
   return user!.id;
 }
 
+/**
+ * Adds the original site's six landmarks as heritage sites, inserting only
+ * slugs that are missing. Runs on every boot (unlike the demo rebuild), so a
+ * database seeded before they existed gets them, and an editor's changes or
+ * deletions to an existing row are never overwritten.
+ */
+async function seedLandmarks(destinationId: string) {
+  const db = await getDb();
+  let added = 0;
+  for (const [index, site] of LANDMARKS.entries()) {
+    const [row] = await db
+      .insert(heritageSites)
+      .values({
+        destinationId,
+        slug: site.slug,
+        status: 'published', // already public on the original site
+        publishedAt: new Date(),
+        latitude: site.latitude,
+        longitude: site.longitude,
+        position: HERITAGE_SITES.length + index,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!row) continue;
+    await db.insert(heritageSiteTranslations).values(
+      site.translations.map((translation) => ({ heritageSiteId: row.id, ...translation })),
+    );
+    added++;
+  }
+  console.log(`· landmarks: ${added} added, ${LANDMARKS.length - added} already present`);
+}
+
 async function main() {
   console.log('Seeding…');
   await seedLocales();
@@ -135,6 +168,7 @@ async function main() {
   // leave it alone unless a rebuild is asked for.
   if (previous && process.env.SEED_RESET_DEMO !== 'true') {
     console.log(`· ${DESTINATION.slug} already exists — leaving it (SEED_RESET_DEMO=true rebuilds it)`);
+    await seedLandmarks(previous.id);
     return;
   }
 
@@ -489,6 +523,8 @@ async function main() {
       })),
     );
   }
+
+  await seedLandmarks(destinationId);
 
   console.log('');
   console.log(`✓ Seeded "${DESTINATION.slug}"`);

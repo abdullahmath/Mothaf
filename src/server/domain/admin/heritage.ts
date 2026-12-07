@@ -31,9 +31,43 @@ export const heritageSiteInputSchema = z.object({
   longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
   /** Ids from the media library, in display order. */
   galleryMediaIds: z.array(z.string().uuid()).max(50).default([]),
+  /** Omitted = keep the current value (the field is read-only for editors). */
+  reviewStatus: z.enum(['needs_review', 'verified']).optional(),
+  sources: z
+    .array(
+      z.object({
+        citation: z.string().trim().min(1).max(500),
+        url: z.string().url().regex(/^https?:\/\//, 'Links must start with http:// or https://').optional(),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 
 export type HeritageSiteInput = z.infer<typeof heritageSiteInputSchema>;
+
+/**
+ * Parses the admin's sources textarea: one source per line, optionally
+ * followed by ` | link`. Blank lines are dropped; validation is left to the
+ * schema so a bad link is reported on the field like any other error.
+ */
+export function parseSourceLines(text: string): { citation: string; url?: string }[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      // The link is the last "|"-separated part; a citation may itself contain "|".
+      const match = /^(.*?)\s+\|\s*(\S*)$/.exec(line);
+      if (!match) return { citation: line };
+      return match[2] ? { citation: match[1]!.trim(), url: match[2] } : { citation: match[1]!.trim() };
+    });
+}
+
+/** Declaring facts verified is an editorial sign-off, so it needs the same right as publishing. */
+async function assertCanSetReview(next: string, previous: string): Promise<void> {
+  if (next !== previous) await requirePermission('content:publish');
+}
 
 /**
  * Replaces a heritage site's gallery.
@@ -119,6 +153,8 @@ export async function createHeritageSite(
   translations: TranslationInput[],
 ): Promise<string> {
   const auth = await requirePermission('content:write');
+  const reviewStatus = input.reviewStatus ?? 'needs_review';
+  await assertCanSetReview(reviewStatus, 'needs_review');
   const db = await getDb();
 
   await assertSlugAvailable({
@@ -139,6 +175,8 @@ export async function createHeritageSite(
       coverMediaId: input.coverMediaId ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      reviewStatus,
+      sources: input.sources ?? [],
     })
     .returning({ id: heritageSites.id });
 
@@ -175,6 +213,8 @@ export async function updateHeritageSite(
 
   const [existing] = await db.select().from(heritageSites).where(eq(heritageSites.id, id)).limit(1);
   if (!existing) throw notFound('Heritage site not found');
+  const reviewStatus = input.reviewStatus ?? existing.reviewStatus;
+  await assertCanSetReview(reviewStatus, existing.reviewStatus);
 
   await assertSlugAvailable({
     table: heritageSites,
@@ -195,6 +235,8 @@ export async function updateHeritageSite(
       coverMediaId: input.coverMediaId ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      reviewStatus,
+      sources: input.sources ?? existing.sources,
       updatedAt: new Date(),
     })
     .where(eq(heritageSites.id, id));

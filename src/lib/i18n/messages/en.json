@@ -222,5 +222,11 @@
       "one": "1 event",
       "other": "{count} events"
     }
+  },
+  "heritage": {
+    "sourcesTitle": "Sources & references",
+    "needsReview": "The historical information on this page has not yet been checked by a specialist against cited sources.",
+    "noSources": "No sources have been recorded for this entry yet.",
+    "sourceLink": "Open source"
   }
 }
