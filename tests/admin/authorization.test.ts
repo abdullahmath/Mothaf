@@ -28,6 +28,7 @@ import {
   createHeritageSite,
   deleteHeritageSite,
   getHeritageSiteForAdmin,
+  parseSourceLines,
   updateHeritageSite,
 } from '@/server/domain/admin/heritage';
 import { addScheduleItem, createEvent, getEventForAdmin, updateEvent } from '@/server/domain/admin/events';
@@ -1009,6 +1010,68 @@ describe('heritage sites', () => {
 
     const updated = await getHeritageSiteForAdmin(id);
     expect(updated.galleryMediaIds).toEqual([photoB.id]);
+  });
+
+  it('stores sources and lets a publisher mark the facts verified', async () => {
+    const user = await makeUser(db, 'administrator');
+    actAs({ id: user.id, role: 'administrator' });
+
+    const destination = await makeDestination(db);
+    const sources = [{ citation: 'Bretschneider et al., Tell Tweini, 2008', url: 'https://example.org/report' }];
+    const id = await createHeritageSite(
+      { destinationId: destination.id, slug: 'sourced', status: 'draft', galleryMediaIds: [], sources },
+      [{ locale: 'en', title: 'Sourced' }],
+    );
+    expect((await getHeritageSiteForAdmin(id)).reviewStatus).toBe('needs_review');
+
+    await updateHeritageSite(
+      id,
+      { destinationId: destination.id, slug: 'sourced', status: 'draft', galleryMediaIds: [], reviewStatus: 'verified', sources },
+      [{ locale: 'en', title: 'Sourced' }],
+    );
+    const loaded = await getHeritageSiteForAdmin(id);
+    expect(loaded.reviewStatus).toBe('verified');
+    expect(loaded.sources).toEqual(sources);
+  });
+
+  it('refuses a content editor marking facts verified, but keeps the status when they omit it', async () => {
+    const admin = await makeUser(db, 'administrator');
+    actAs({ id: admin.id, role: 'administrator' });
+    const destination = await makeDestination(db);
+    const id = await createHeritageSite(
+      { destinationId: destination.id, slug: 'checked', status: 'draft', galleryMediaIds: [], reviewStatus: 'verified' },
+      [{ locale: 'en', title: 'Checked' }],
+    );
+
+    const editor = await makeUser(db, 'content_editor');
+    actAs({ id: editor.id, role: 'content_editor' });
+    const base = { destinationId: destination.id, slug: 'checked', status: 'draft' as const, galleryMediaIds: [] };
+
+    const error = await updateHeritageSite(id, { ...base, reviewStatus: 'needs_review' }, [{ locale: 'en', title: 'Checked' }])
+      .then(() => null)
+      .catch((e) => e);
+    expect(isDomainError(error)).toBe(true);
+    expect(error.code).toBe('forbidden');
+
+    const created = await createHeritageSite(
+      { ...base, slug: 'self-verified', reviewStatus: 'verified' },
+      [{ locale: 'en', title: 'Self verified' }],
+    )
+      .then(() => null)
+      .catch((e) => e);
+    expect(created?.code).toBe('forbidden');
+
+    // The editor's form does not submit the field: saving must not reset it.
+    await updateHeritageSite(id, base, [{ locale: 'en', title: 'Checked, edited' }]);
+    expect((await getHeritageSiteForAdmin(id)).reviewStatus).toBe('verified');
+  });
+
+  it('parses one source per line with an optional link', () => {
+    expect(parseSourceLines('A, 2001\n\n  B, p. 4 | https://x.org/b  \nC | ')).toEqual([
+      { citation: 'A, 2001' },
+      { citation: 'B, p. 4', url: 'https://x.org/b' },
+      { citation: 'C' },
+    ]);
   });
 
   it('deletes a site', async () => {

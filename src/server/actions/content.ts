@@ -53,6 +53,7 @@ import {
   deleteHeritageSite,
   heritageSiteInputSchema,
   HERITAGE_SITE_TRANSLATION_FIELDS,
+  parseSourceLines,
   updateHeritageSite,
 } from '../domain/admin/heritage';
 import {
@@ -568,8 +569,17 @@ export async function saveHeritageSiteAction(
     galleryMediaIds: formData
       .getAll('galleryMediaIds')
       .filter((value): value is string => typeof value === 'string' && value.length > 0),
+    reviewStatus: field(formData, 'reviewStatus'),
+    sources: parseSourceLines(field(formData, 'sources') ?? ''),
   });
-  if (!parsed.success) return fail('Please check the highlighted fields.', zodFields(parsed.error));
+  if (!parsed.success) {
+    // Per-source issues arrive as "sources.3.url"; show them on the one textarea.
+    const fields = zodFields(parsed.error);
+    for (const key of Object.keys(fields)) {
+      if (key.startsWith('sources.')) fields.sources ??= `Line ${Number(key.split('.')[1]) + 1}: ${fields[key]}`;
+    }
+    return fail('Please check the highlighted fields.', fields);
+  }
 
   const translations = parseTranslationFields(formData, HERITAGE_SITE_TRANSLATION_FIELDS, LOCALES);
 

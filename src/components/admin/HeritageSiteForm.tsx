@@ -2,7 +2,7 @@
 
 import { saveHeritageSiteAction } from '@/server/actions/content';
 import type { AppLocale } from '@/lib/i18n/config';
-import { AdminForm, Field, Fieldset, Select, TextInput } from './AdminForm';
+import { AdminForm, Field, Fieldset, Select, TextArea, TextInput } from './AdminForm';
 import { GalleryPicker } from './GalleryPicker';
 import { TranslationFields, type TranslationValues } from './TranslationFields';
 
@@ -15,6 +15,8 @@ export type HeritageSiteFormValues = {
   latitude: number | null;
   longitude: number | null;
   galleryMediaIds: string[];
+  reviewStatus: string;
+  sources: { citation: string; url?: string }[];
   translations: TranslationValues;
 };
 
@@ -23,11 +25,14 @@ export function HeritageSiteForm({
   values,
   destinationOptions,
   mediaOptions,
+  canReview,
 }: {
   locale: AppLocale;
   values: HeritageSiteFormValues;
   destinationOptions: { value: string; label: string }[];
   mediaOptions: { value: string; label: string; thumbUrl?: string }[];
+  /** Only publishers may sign off facts; for others the status is shown, not submitted. */
+  canReview: boolean;
 }) {
   return (
     <AdminForm action={saveHeritageSiteAction} submitLabel={values.id ? 'Save changes' : 'Create'}>
@@ -79,6 +84,41 @@ export function HeritageSiteForm({
                 },
               ]}
             />
+
+            <Fieldset
+              legend="Sources & fact-check"
+              description="Visitors see the sources, and an 'awaiting review' notice until the facts are verified."
+            >
+              <Field
+                label="Sources"
+                name="sources"
+                hint="One per line: author, title, year, page. Add a link after ' | ' if there is one."
+                error={fieldError('sources')}
+              >
+                <TextArea
+                  name="sources"
+                  rows={5}
+                  dir="ltr"
+                  defaultValue={values.sources.map((s) => (s.url ? `${s.citation} | ${s.url}` : s.citation)).join('\n')}
+                />
+              </Field>
+              <Field label="Fact-check status" name="reviewStatus" error={fieldError('reviewStatus')}>
+                {canReview ? (
+                  <Select
+                    name="reviewStatus"
+                    defaultValue={values.reviewStatus}
+                    options={[
+                      { value: 'needs_review', label: 'Awaiting expert review' },
+                      { value: 'verified', label: 'Verified against the sources above' },
+                    ]}
+                  />
+                ) : (
+                  <p className="text-sm text-lime-dim">
+                    {values.reviewStatus === 'verified' ? 'Verified' : 'Awaiting expert review'} — an administrator signs this off.
+                  </p>
+                )}
+              </Field>
+            </Fieldset>
 
             <Fieldset legend="Presentation">
               <Field label="Cover image" name="coverMediaId">

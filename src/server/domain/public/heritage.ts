@@ -147,6 +147,8 @@ async function getHeritageSiteDetailUncached(
       .filter((m): m is MediaDTO => m !== undefined),
     latitude: site.latitude,
     longitude: site.longitude,
+    reviewStatus: site.reviewStatus,
+    sources: site.sources,
   };
 }
 

@@ -29,7 +29,7 @@ export default async function HeritageSiteEditPage({
   const t = getTranslator(locale);
 
   const isNew = id === 'new';
-  const [destinations, media, mayDelete] = await Promise.all([
+  const [destinations, media, canPublish] = await Promise.all([
     listDestinationsForAdmin(),
     listMedia('all', 200),
     can('content:publish'),
@@ -83,8 +83,11 @@ export default async function HeritageSiteEditPage({
             latitude: null,
             longitude: null,
             galleryMediaIds: [],
+            reviewStatus: 'needs_review',
+            sources: [],
             translations: {},
           }}
+          canReview={canPublish}
         />
       </AdminPage>
     );
@@ -131,11 +134,14 @@ export default async function HeritageSiteEditPage({
           latitude: site.latitude,
           longitude: site.longitude,
           galleryMediaIds: site.galleryMediaIds,
+          reviewStatus: site.reviewStatus,
+          sources: site.sources,
           translations: toTranslationValues(site.translations),
         }}
+        canReview={canPublish}
       />
 
-      {mayDelete && (
+      {canPublish && (
         <DangerZone
           action={deleteHeritageSiteAction}
           id={site.id}

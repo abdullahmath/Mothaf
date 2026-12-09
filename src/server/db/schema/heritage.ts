@@ -4,6 +4,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -12,7 +13,10 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import { mediaRoleEnum, publicationStatusEnum } from './enums';
+import { mediaRoleEnum, publicationStatusEnum, reviewStatusEnum } from './enums';
+
+/** A reference backing the site's historical text. Language-neutral, like a bibliography. */
+export type HeritageSource = { citation: string; url?: string };
 import { localeColumn } from './locales';
 import { mediaAssets } from './media';
 import { destinations } from './content';
@@ -44,6 +48,9 @@ export const heritageSites = pgTable(
 
     latitude: doublePrecision('latitude'),
     longitude: doublePrecision('longitude'),
+
+    reviewStatus: reviewStatusEnum('review_status').notNull().default('needs_review'),
+    sources: jsonb('sources').$type<HeritageSource[]>().notNull().default(sql`'[]'::jsonb`),
 
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

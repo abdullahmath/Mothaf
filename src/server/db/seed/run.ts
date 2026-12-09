@@ -7,9 +7,10 @@
  *   npm run db:migrate && npm run db:seed
  */
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { closeDb, getDb } from '../index';
 import {
+  auditLog,
   destinations,
   destinationTranslations,
   eventMedia,
@@ -52,6 +53,7 @@ import {
   SCENE_LINKS,
   TOUR,
 } from './jableh';
+import { LANDMARKS } from './landmarks';
 
 async function seedLocales() {
   const db = await getDb();
@@ -111,6 +113,57 @@ async function seedAdmin(): Promise<string> {
   return user!.id;
 }
 
+/**
+ * Runs a one-time content import for a destination and records it in the
+ * audit log. `npm start` seeds on every boot; without the record, a landmark
+ * an editor deleted would be inserted again at the next restart.
+ */
+async function importOnce(destinationId: string, action: string, run: () => Promise<void>) {
+  const db = await getDb();
+  const [done] = await db
+    .select({ id: auditLog.id })
+    .from(auditLog)
+    .where(and(eq(auditLog.action, action), eq(auditLog.entityId, destinationId)))
+    .limit(1);
+  if (done) return;
+  await run();
+  await db.insert(auditLog).values({ action, entityType: 'destination', entityId: destinationId });
+}
+
+/**
+ * Adds the original site's six landmarks as heritage sites, once per
+ * destination (see importOnce). Slugs that already exist are left untouched.
+ */
+async function seedLandmarks(destinationId: string) {
+  await importOnce(destinationId, 'seed.landmarks_imported', () => insertLandmarks(destinationId));
+}
+
+async function insertLandmarks(destinationId: string) {
+  const db = await getDb();
+  let added = 0;
+  for (const [index, site] of LANDMARKS.entries()) {
+    const [row] = await db
+      .insert(heritageSites)
+      .values({
+        destinationId,
+        slug: site.slug,
+        status: 'published', // already public on the original site
+        publishedAt: new Date(),
+        latitude: site.latitude,
+        longitude: site.longitude,
+        position: HERITAGE_SITES.length + index,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!row) continue;
+    await db.insert(heritageSiteTranslations).values(
+      site.translations.map((translation) => ({ heritageSiteId: row.id, ...translation })),
+    );
+    added++;
+  }
+  console.log(`· landmarks: ${added} added, ${LANDMARKS.length - added} already present`);
+}
+
 async function main() {
   console.log('Seeding…');
   await seedLocales();
@@ -135,6 +188,7 @@ async function main() {
   // leave it alone unless a rebuild is asked for.
   if (previous && process.env.SEED_RESET_DEMO !== 'true') {
     console.log(`· ${DESTINATION.slug} already exists — leaving it (SEED_RESET_DEMO=true rebuilds it)`);
+    await seedLandmarks(previous.id);
     return;
   }
 
@@ -489,6 +543,8 @@ async function main() {
       })),
     );
   }
+
+  await seedLandmarks(destinationId);
 
   console.log('');
   console.log(`✓ Seeded "${DESTINATION.slug}"`);
