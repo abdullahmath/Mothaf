@@ -191,7 +191,8 @@ export async function updateTour(
         status === 'published' ? (existing.publishedAt ?? new Date()) : existing.publishedAt,
       coverMediaId: input.coverMediaId ?? null,
       estimatedMinutes: input.estimatedMinutes ?? null,
-      settings: settingsFrom(input),
+      // Keeps keys the form does not edit, such as the home page's heroMediaId.
+      settings: { ...existing.settings, ...settingsFrom(input) },
       updatedAt: new Date(),
     })
     .where(eq(tours.id, id));

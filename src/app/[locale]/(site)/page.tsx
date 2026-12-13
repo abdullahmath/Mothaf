@@ -56,7 +56,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       {/* ---- Hero ------------------------------------------------------- */}
       <section className="relative h-[78dvh] min-h-[520px] w-full overflow-hidden border-b border-[var(--hairline)]">
         {hero ? (
-          <HeroPanorama media={hero.media} label={t('a11y.panoramaView')} />
+          <HeroPanorama media={hero.media} view={hero.view} label={t('a11y.panoramaView')} />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-b from-stone-2 to-ink" />
         )}

@@ -41,14 +41,47 @@ void main() {
  * turns with the camera while they drag.
  */
 const FRAGMENT_SHADER = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D u_preview;
 uniform sampler2D u_texture;
 uniform float u_mix;
+uniform vec4 u_window;
+uniform float u_flat;
+uniform vec4 u_lens;
 varying vec2 v_uv;
 void main() {
-  vec4 preview = texture2D(u_preview, v_uv);
-  vec4 full = texture2D(u_texture, v_uv);
+  vec2 uv;
+  if (u_flat > 0.5) {
+    // A flat photo: project the view direction through the photo's own lens
+    // (u_lens = tan of half the angles, then sin/cos of its tilt), so its
+    // straight lines stay straight.
+    float yaw = (v_uv.x - 0.5) * 6.2831853;
+    float pitch = (0.5 - v_uv.y) * 3.1415927;
+    float x = cos(pitch) * sin(yaw);
+    float y = sin(pitch);
+    float f = cos(pitch) * cos(yaw);
+    float up = y * u_lens.w - f * u_lens.z;
+    float ahead = y * u_lens.z + f * u_lens.w;
+    if (ahead <= 0.0) {
+      gl_FragColor = vec4(0.06, 0.06, 0.07, 1.0);
+      return;
+    }
+    uv = vec2(0.5 + x / ahead / (2.0 * u_lens.x), 0.5 - up / ahead / (2.0 * u_lens.y));
+  } else {
+    // u_window maps the sphere's uv onto the image for a partial panorama
+    // (offset in xy, extent in zw); outside it the camera limits keep the view.
+    uv = (v_uv - u_window.xy) / u_window.zw;
+  }
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+    gl_FragColor = vec4(0.06, 0.06, 0.07, 1.0);
+    return;
+  }
+  vec4 preview = texture2D(u_preview, uv);
+  vec4 full = texture2D(u_texture, uv);
   gl_FragColor = mix(preview, full, u_mix);
 }
 `;
@@ -73,6 +106,32 @@ export type PanoramaLimits = {
   maxPitch: number;
 };
 
+/**
+ * How much of the sphere the image covers, in degrees, centred on yaw 0.
+ * A full equirectangular panorama is 360 × 180. A photo or a phone panorama
+ * covers less, and the camera is then kept inside what was photographed.
+ */
+export type PanoramaCoverage = {
+  haov: number;
+  vaov: number;
+  /** Pitch of the image's vertical centre, for a camera that was tilted. */
+  vcenter: number;
+  /**
+   * An ordinary (rectilinear) photo rather than a panorama: haov/vaov are its
+   * lens angles, and it is projected as the camera saw it.
+   */
+  flat: boolean;
+};
+
+export const FULL_COVERAGE: PanoramaCoverage = { haov: 360, vaov: 180, vcenter: 0, flat: false };
+
+/** Reads coverage from a scene's stored `view`; anything missing means a full sphere. */
+export function coverageFromView(view: Record<string, unknown> | null | undefined): Partial<PanoramaCoverage> {
+  const pick = (key: 'haov' | 'vaov' | 'vcenter') =>
+    typeof view?.[key] === 'number' ? { [key]: view[key] as number } : {};
+  return { ...pick('haov'), ...pick('vaov'), ...pick('vcenter'), ...(view?.flat === true ? { flat: true } : {}) };
+}
+
 export type ProjectedPoint = {
   /** CSS pixels relative to the canvas's top-left. */
   x: number;
@@ -87,6 +146,7 @@ export type PanoramaOptions = {
   canvas: HTMLCanvasElement;
   camera?: Partial<PanoramaCamera>;
   limits?: Partial<PanoramaLimits>;
+  coverage?: Partial<PanoramaCoverage>;
   autoRotate?: boolean;
   autoRotateSpeed?: number;
   /** Disables inertia and auto-rotation for `prefers-reduced-motion`. */
@@ -129,6 +189,92 @@ export function isWebGLAvailable(): boolean {
   }
 }
 
+/**
+ * Keeps the whole viewport inside a partial panorama: caps the field of view
+ * to what fits, then limits pitch and yaw so no edge of the view passes the
+ * edge of the image. The horizontal reach is measured at the view's top or
+ * bottom corner, which swings outward as the camera pitches.
+ */
+export function fitCoverage(
+  camera: PanoramaCamera,
+  coverage: PanoramaCoverage,
+  aspect: number,
+): PanoramaCamera {
+  const { haov, vaov, vcenter } = coverage;
+  if (coverage.flat) return fitFlat(camera, coverage, aspect);
+  if (haov >= 360 && vaov >= 180) return camera;
+
+  let fov = Math.min(camera.fov, vaov);
+  if (haov < 360) fov = Math.min(fov, (2 * Math.atan(Math.tan((haov / 2) * DEG) / aspect)) / DEG);
+
+  const fit = (fieldOfView: number) => {
+    const half = fieldOfView / 2;
+    const pitch = clamp(camera.pitch, vcenter - vaov / 2 + half, vcenter + vaov / 2 - half);
+    const ty = Math.tan(half * DEG);
+    const tilt = Math.abs(pitch) * DEG;
+    const forward = Math.cos(tilt) - ty * Math.sin(tilt);
+    const reach = forward > 0 ? Math.atan((ty * aspect) / forward) / DEG : 90;
+    return { pitch, reach };
+  };
+
+  let { pitch, reach } = fit(fov);
+  if (haov >= 360) return { yaw: camera.yaw, pitch, fov };
+  // Tilting swings the corners wider, so narrow the view until they fit too.
+  for (let step = 0; step < 24 && reach > haov / 2; step += 1) {
+    fov *= 0.95;
+    ({ pitch, reach } = fit(fov));
+  }
+  const room = Math.max(0, haov / 2 - reach);
+  return { yaw: clamp(camera.yaw, -room, room), pitch, fov };
+}
+
+/** Whether every corner of the view falls inside a flat photo's frame. */
+function viewInsideFlat(camera: PanoramaCamera, coverage: PanoramaCoverage, aspect: number): boolean {
+  const tanH = Math.tan((coverage.haov / 2) * DEG);
+  const tanV = Math.tan((coverage.vaov / 2) * DEG);
+  const sinC = Math.sin(coverage.vcenter * DEG);
+  const cosC = Math.cos(coverage.vcenter * DEG);
+  // Both frames are pyramids from the same eye, so the corners decide it.
+  for (const [sx, sy] of [[0, 0], [aspect, 0], [0, 1], [aspect, 1]] as const) {
+    const { yaw, pitch } = unprojectPoint(camera, sx, sy, aspect, 1);
+    const [x, y, z] = directionFromAngles(yaw * DEG, pitch * DEG);
+    const f = -z;
+    const up = y * cosC - f * sinC;
+    const ahead = y * sinC + f * cosC;
+    if (ahead <= 0 || Math.abs(x / ahead) > tanH + 1e-9 || Math.abs(up / ahead) > tanV + 1e-9) return false;
+  }
+  return true;
+}
+
+/**
+ * Keeps the view inside a flat photo: narrows the field of view until the
+ * photo's centre fits, then pulls pitch and yaw in separately (each by
+ * bisection), so pressing against one edge still slides along the other.
+ */
+function fitFlat(camera: PanoramaCamera, coverage: PanoramaCoverage, aspect: number): PanoramaCamera {
+  const inside = (c: PanoramaCamera) => viewInsideFlat(c, coverage, aspect);
+  let fov = Math.min(camera.fov, coverage.vaov);
+  for (let step = 0; step < 60 && !inside({ yaw: 0, pitch: coverage.vcenter, fov }); step += 1) fov *= 0.95;
+
+  const settle = (make: (t: number) => PanoramaCamera): PanoramaCamera => {
+    if (inside(make(1))) return make(1);
+    let lo = 0;
+    let hi = 1;
+    for (let step = 0; step < 20; step += 1) {
+      const mid = (lo + hi) / 2;
+      if (inside(make(mid))) lo = mid;
+      else hi = mid;
+    }
+    return make(lo);
+  };
+  const pitched = settle((t) => ({
+    yaw: 0,
+    pitch: coverage.vcenter + (camera.pitch - coverage.vcenter) * t,
+    fov,
+  }));
+  return settle((t) => ({ yaw: normalizeYaw(camera.yaw) * t, pitch: pitched.pitch, fov }));
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Engine                                                                    */
 /* -------------------------------------------------------------------------- */
@@ -153,7 +299,14 @@ export class PanoramaEngine {
     preview: WebGLUniformLocation | null;
     texture: WebGLUniformLocation | null;
     mix: WebGLUniformLocation | null;
-  } = { viewProjection: null, preview: null, texture: null, mix: null };
+    window: WebGLUniformLocation | null;
+    flat: WebGLUniformLocation | null;
+    lens: WebGLUniformLocation | null;
+  } = { viewProjection: null, preview: null, texture: null, mix: null, window: null, flat: null, lens: null };
+
+  private coverage: PanoramaCoverage = FULL_COVERAGE;
+  /** Auto-rotation turns back at the edge of a partial panorama. */
+  private autoRotateDirection = 1;
 
   private attributes = { position: -1, uv: -1 };
 
@@ -191,6 +344,7 @@ export class PanoramaEngine {
     if (!gl) throw new Error('WebGL is not available');
     this.gl = gl;
 
+    this.coverage = { ...FULL_COVERAGE, ...options.coverage };
     this.setCamera({ ...this.camera, ...options.camera }, { silent: true });
     this.initialise();
     this.attachInput();
@@ -306,6 +460,9 @@ export class PanoramaEngine {
       preview: gl.getUniformLocation(program, 'u_preview'),
       texture: gl.getUniformLocation(program, 'u_texture'),
       mix: gl.getUniformLocation(program, 'u_mix'),
+      window: gl.getUniformLocation(program, 'u_window'),
+      flat: gl.getUniformLocation(program, 'u_flat'),
+      lens: gl.getUniformLocation(program, 'u_lens'),
     };
 
     gl.uniform1i(this.uniforms.preview, 0);
@@ -464,6 +621,14 @@ export class PanoramaEngine {
     this.needsRender = true;
   }
 
+  /** Sets what part of the sphere the next texture covers, and refits the camera to it. */
+  setCoverage(coverage?: Partial<PanoramaCoverage> | null): void {
+    this.coverage = { ...FULL_COVERAGE, ...coverage };
+    this.autoRotateDirection = 1;
+    this.needsRender = true;
+    this.setCamera({});
+  }
+
   /* ---- camera ---------------------------------------------------------- */
 
   getCamera(): PanoramaCamera {
@@ -471,9 +636,10 @@ export class PanoramaEngine {
   }
 
   setCamera(next: Partial<PanoramaCamera>, options: { silent?: boolean } = {}): void {
-    const yaw = normalizeYaw(next.yaw ?? this.camera.yaw);
-    const pitch = clamp(next.pitch ?? this.camera.pitch, this.limits.minPitch, this.limits.maxPitch);
-    const fov = clamp(next.fov ?? this.camera.fov, this.limits.minFov, this.limits.maxFov);
+    let yaw = normalizeYaw(next.yaw ?? this.camera.yaw);
+    let pitch = clamp(next.pitch ?? this.camera.pitch, this.limits.minPitch, this.limits.maxPitch);
+    let fov = clamp(next.fov ?? this.camera.fov, this.limits.minFov, this.limits.maxFov);
+    ({ yaw, pitch, fov } = fitCoverage({ yaw, pitch, fov }, this.coverage, this.viewportWidth / this.viewportHeight));
 
     const changed = yaw !== this.camera.yaw || pitch !== this.camera.pitch || fov !== this.camera.fov;
     this.camera = { yaw, pitch, fov };
@@ -729,6 +895,8 @@ export class PanoramaEngine {
     // reposition an overlay without waiting for a frame — which matters when
     // requestAnimationFrame is throttled, as it is in a background tab.
     this.updateMatrices();
+    // A partial panorama's limits depend on the aspect ratio.
+    this.setCamera({});
     if (changed) this.options.onResize?.({ width, height });
   }
 
@@ -754,6 +922,22 @@ export class PanoramaEngine {
     gl.bindTexture(gl.TEXTURE_2D, this.mainTexture);
 
     gl.uniform1f(this.uniforms.mix, this.mixCurrent);
+    const { haov, vaov, vcenter, flat } = this.coverage;
+    gl.uniform1f(this.uniforms.flat, flat ? 1 : 0);
+    gl.uniform4f(
+      this.uniforms.lens,
+      Math.tan((haov / 2) * DEG),
+      Math.tan((vaov / 2) * DEG),
+      Math.sin(vcenter * DEG),
+      Math.cos(vcenter * DEG),
+    );
+    gl.uniform4f(
+      this.uniforms.window,
+      0.5 - haov / 720,
+      0.5 - (vcenter + vaov / 2) / 180,
+      haov / 360,
+      vaov / 180,
+    );
     gl.uniformMatrix4fv(this.uniforms.viewProjection, false, this.viewProjection);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
@@ -808,7 +992,10 @@ export class PanoramaEngine {
       !this.dragging &&
       idleFor > AUTO_ROTATE_RESUME_MS
     ) {
-      this.setCamera({ yaw: this.camera.yaw + (this.options.autoRotateSpeed ?? 0.35) * 0.1 });
+      const before = this.camera.yaw;
+      const step = (this.options.autoRotateSpeed ?? 0.35) * 0.1 * this.autoRotateDirection;
+      this.setCamera({ yaw: before + step });
+      if (this.camera.yaw === before) this.autoRotateDirection *= -1;
     }
 
     if (this.needsRender) {

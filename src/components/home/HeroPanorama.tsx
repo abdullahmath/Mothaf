@@ -1,7 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PanoramaEngine, isWebGLAvailable, type PanoramaCamera } from '@/lib/panorama/engine';
+import {
+  PanoramaEngine,
+  coverageFromView,
+  isWebGLAvailable,
+  type PanoramaCamera,
+} from '@/lib/panorama/engine';
 import { loadTexture, pickTextureSource } from '@/lib/panorama/texture';
 import type { MediaDTO } from '@/lib/tour/types';
 import { BearingRail } from '../tour/BearingRail';
@@ -20,10 +25,18 @@ import { BearingRail } from '../tour/BearingRail';
  * rendition. Auto-drift stops under `prefers-reduced-motion`, where the scene
  * is still there to be dragged.
  */
-export function HeroPanorama({ media, label }: { media: MediaDTO; label: string }) {
+export function HeroPanorama({
+  media,
+  view,
+  label,
+}: {
+  media: MediaDTO;
+  view: Record<string, unknown>;
+  label: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [camera, setCamera] = useState<PanoramaCamera>({ yaw: 0, pitch: 0, fov: 82 });
+  const [camera, setCamera] = useState<PanoramaCamera>({ yaw: 0, pitch: 0, fov: 64 });
   const [active, setActive] = useState(false);
   const [textureEpoch, setTextureEpoch] = useState(0);
 
@@ -56,7 +69,9 @@ export function HeroPanorama({ media, label }: { media: MediaDTO; label: string 
     try {
       engine = new PanoramaEngine({
         canvas,
-        camera: { yaw: 0, pitch: 2, fov: 82 },
+        // The engine narrows this further when the scene is a partial panorama.
+        camera: { yaw: typeof view.yaw === 'number' ? view.yaw : 0, pitch: 0, fov: 64 },
+        coverage: coverageFromView(view),
         autoRotate: !reducedMotion,
         autoRotateSpeed: 0.18,
         reducedMotion,
@@ -87,7 +102,7 @@ export function HeroPanorama({ media, label }: { media: MediaDTO; label: string 
       cancelled = true;
       engine.dispose();
     };
-  }, [active, media, textureEpoch]);
+  }, [active, media, view, textureEpoch]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full">
@@ -117,6 +132,11 @@ export function HeroPanorama({ media, label }: { media: MediaDTO; label: string 
         yaw={camera.yaw}
         className="pointer-events-none absolute inset-x-0 bottom-4 mx-auto max-w-xl px-6"
       />
+
+      {/* Photo credit, which the CC BY-SA licence of a real panorama requires. */}
+      {media.caption && (
+        <p className="absolute bottom-4 end-5 z-10 text-xs text-lime-dim sm:end-8">{media.caption}</p>
+      )}
     </div>
   );
 }

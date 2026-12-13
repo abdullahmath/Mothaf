@@ -1,7 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PanoramaEngine, isWebGLAvailable, type PanoramaCamera } from '@/lib/panorama/engine';
+import {
+  PanoramaEngine,
+  coverageFromView,
+  isWebGLAvailable,
+  type PanoramaCamera,
+} from '@/lib/panorama/engine';
 import { loadTexture, pickTextureSource } from '@/lib/panorama/texture';
 import type { HotspotDTO, SceneDTO } from '@/lib/tour/types';
 import { HOTSPOT_ACTIONS } from '@/lib/tour/actions';
@@ -113,6 +118,7 @@ export function PanoramaStage({
     engine.clearTextures();
 
     const view = scene.view as Partial<PanoramaCamera>;
+    engine.setCoverage(coverageFromView(scene.view));
     // Announced, not silent. The scene's stored camera is the real heading the
     // visitor starts at, and the compass rail is driven by the parent's copy —
     // suppressing this leaves the rail reporting a direction the visitor is
@@ -246,6 +252,13 @@ export function PanoramaStage({
       <p id={`scene-help-${scene.id}`} className="visually-hidden">
         {t('tour.keyboardHelp')}
       </p>
+
+      {/* Photo credit, which a CC BY-SA panorama's licence requires wherever it is shown. */}
+      {scene.background?.caption && (
+        <p className="pointer-events-none absolute inset-x-0 top-1 text-center text-[11px] text-lime-dim">
+          {scene.background.caption}
+        </p>
+      )}
 
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">

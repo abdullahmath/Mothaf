@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../../db';
 import {
   destinations,
@@ -25,6 +25,7 @@ import { CACHE_TAGS, cachedRead } from './cache';
  */
 async function getHeroSceneUncached(locale: AppLocale): Promise<{
   media: MediaDTO;
+  view: Record<string, unknown>;
   destinationSlug: string;
   tourSlug: string;
 } | null> {
@@ -33,6 +34,8 @@ async function getHeroSceneUncached(locale: AppLocale): Promise<{
   const [row] = await db
     .select({
       asset: mediaAssets,
+      view: scenes.view,
+      tourSettings: tours.settings,
       destinationSlug: destinations.slug,
       tourSlug: tours.slug,
       defaultLocale: destinations.defaultLocale,
@@ -48,7 +51,8 @@ async function getHeroSceneUncached(locale: AppLocale): Promise<{
         eq(scenes.isStart, true),
         eq(tours.status, 'published'),
         eq(destinations.status, 'published'),
-        eq(mediaAssets.kind, 'panorama'),
+        // A partial panorama is stored as an image; the scene's view says how much it covers.
+        inArray(mediaAssets.kind, ['panorama', 'image']),
       ),
     )
     .orderBy(asc(destinations.position), asc(tours.position))
@@ -56,13 +60,27 @@ async function getHeroSceneUncached(locale: AppLocale): Promise<{
 
   if (!row) return null;
 
+  // A tour may name its own home-page panorama (settings.heroMediaId) instead
+  // of showing its start scene; it is a full sphere, so no scene view applies.
+  const heroId = row.tourSettings.heroMediaId;
+  const [heroAsset] =
+    typeof heroId === 'string'
+      ? await db
+          .select()
+          .from(mediaAssets)
+          .where(and(eq(mediaAssets.id, heroId), eq(mediaAssets.kind, 'panorama')))
+          .limit(1)
+      : [];
+  const asset = heroAsset ?? row.asset;
+
   const translations = await db
     .select()
     .from(mediaTranslations)
-    .where(eq(mediaTranslations.mediaId, row.asset.id));
+    .where(eq(mediaTranslations.mediaId, asset.id));
 
   return {
-    media: toMediaDTO(row.asset, mergeTranslations(translations, locale, row.defaultLocale)),
+    media: toMediaDTO(asset, mergeTranslations(translations, locale, row.defaultLocale)),
+    view: heroAsset ? {} : row.view,
     destinationSlug: row.destinationSlug,
     tourSlug: row.tourSlug,
   };

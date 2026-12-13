@@ -234,7 +234,8 @@ export async function updateScene(
       backgroundMediaId: input.backgroundMediaId ?? null,
       thumbnailMediaId: input.thumbnailMediaId ?? null,
       audioMediaId: input.audioMediaId ?? null,
-      view: viewFrom(input),
+      // Keeps keys the form does not edit, such as a partial panorama's coverage.
+      view: { ...existing.view, ...viewFrom(input) },
       northOffsetDeg: input.northOffsetDeg ?? 0,
       updatedAt: new Date(),
     })

@@ -52,6 +52,7 @@ import {
   SCENE_LINKS,
   TOUR,
 } from './jableh';
+import { applyJablehPhotos } from './patches/jableh-photos';
 
 async function seedLocales() {
   const db = await getDb();
@@ -502,6 +503,8 @@ async function main() {
 }
 
 main()
+  // After every path through main, a fresh seed included: a no-op once applied.
+  .then(() => applyJablehPhotos(DESTINATION.slug, TOUR.slug))
   .then(async () => {
     await closeDb();
     process.exit(0);

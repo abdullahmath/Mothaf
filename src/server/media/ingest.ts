@@ -201,8 +201,11 @@ async function ingestImage(
     await emit('half', Math.min(PANORAMA_TEXTURE_WIDTH, width), 'jpeg');
     await emit('thumb', 480, 'webp');
   } else {
-    for (const targetWidth of RESPONSIVE_WIDTHS) {
-      if (targetWidth > width * 1.1) continue;
+    const widths = RESPONSIVE_WIDTHS.filter((targetWidth) => targetWidth <= width * 1.1);
+    // Keep the source's own width when the steps stop short of it, so the
+    // largest rendition (also used as a partial panorama's texture) loses nothing.
+    if ((widths.at(-1) ?? 0) < width && width <= RESPONSIVE_WIDTHS.at(-1)!) widths.push(width);
+    for (const targetWidth of widths) {
       await emit(`w${targetWidth}`, targetWidth, 'webp');
     }
     await emit('thumb', 320, 'webp');
