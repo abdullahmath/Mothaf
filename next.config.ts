@@ -41,9 +41,10 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
-    // Cap the body a Server Action will accept; large media goes through the
-    // dedicated upload route which streams and validates instead.
-    serverActions: { bodySizeLimit: '2mb' },
+    // Media uploads go through uploadMediaAction, so both caps must match
+    // MAX_UPLOAD_BYTES (50 MB); ingestMedia enforces the real limit.
+    serverActions: { bodySizeLimit: '50mb' },
+    middlewareClientMaxBodySize: '50mb',
   },
 
   async headers() {
